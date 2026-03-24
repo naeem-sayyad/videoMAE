@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+dist/
+build/
+.eggs/
+*.egg
+
+# Virtual environments
+venv/
+env/
+.venv/
+
+# Model checkpoints (too large for GitHub)
+checkpoints/best_model.pt
+checkpoints/*.pt
+
+# Temporary / OS
+.DS_Store
+.AppleDouble
+*.swp
+*.swo
+Thumbs.db
+
+# Claude settings
+.claude/
+
+# Logs
+logs/
+*.log
+
+# Dataset (large, not tracked)
+dataset/
+
+# Jupyter
+.ipynb_checkpoints/

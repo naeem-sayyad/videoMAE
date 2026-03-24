@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shoplifting Detection</title>
+  <link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+
+  <!-- ---- Navigation ---- -->
+  <nav>
+    <a class="nav-brand" href="/">Detection System</a>
+    <span class="nav-badge">VideoMAE v2 &nbsp;&middot;&nbsp; YOLOv8</span>
+  </nav>
+
+  <!-- ---- Hero ---- -->
+  <section class="hero">
+    <p class="hero-eyebrow">Retail Intelligence</p>
+    <h1>Shoplifting<br>Detection</h1>
+    <p class="hero-sub">
+      Two-prong deep learning architecture combining VideoMAE temporal analysis
+      with YOLO object tracking and behavioral pattern recognition.
+    </p>
+  </section>
+
+  <!-- ---- Main Grid ---- -->
+  <div class="main-grid">
+
+    <!-- ======== Left Column ======== -->
+    <div class="left-col">
+
+      <!-- Tabs -->
+      <div class="card" style="padding-bottom: 1.2rem;">
+        <div class="tabs">
+          <button class="tab-btn active" data-tab="tabUpload">Video Upload</button>
+          <button class="tab-btn"        data-tab="tabStream">Live Stream</button>
+        </div>
+
+        <!-- Upload tab -->
+        <div id="tabUpload" class="tab-pane active">
+          <div id="uploadZone" class="upload-zone">
+            <input type="file" id="fileInput" accept=".mp4,.avi,.mov,.mkv" />
+            <svg id="uploadIconSvg" class="upload-icon" viewBox="0 0 24 24" fill="none"
+                 stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="16 16 12 12 8 16"></polyline>
+              <line x1="12" y1="12" x2="12" y2="21"></line>
+              <path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"></path>
+            </svg>
+            <p id="uploadTitle" class="upload-title">Drop video here or click to browse</p>
+            <p class="upload-sub">MP4 &middot; AVI &middot; MOV &middot; MKV</p>
+            <p id="uploadFilename" class="upload-filename"></p>
+          </div>
+
+          <div class="mt-md">
+            <button id="analyzeBtn" class="btn btn-primary" disabled>Analyze Video</button>
+          </div>
+
+          <div id="errorBox" class="alert alert-error mt-sm hidden"></div>
+        </div>
+
+        <!-- Stream tab -->
+        <div id="tabStream" class="tab-pane">
+          <div class="stream-inputs">
+            <div class="field">
+              <label for="streamUrlInput">Stream URL or Webcam Index</label>
+              <input type="text" id="streamUrlInput"
+                     placeholder="rtsp://camera.example.com:554/stream" />
+            </div>
+            <div class="btn-row">
+              <button id="startStreamBtn" class="btn btn-primary">Start Stream</button>
+            </div>
+          </div>
+          <div id="streamInfo" class="stream-info">
+            Run real-time detection via the CLI:<br>
+            <code id="streamCmd"></code>
+          </div>
+        </div>
+      </div>
+
+      <!-- Settings -->
+      <div class="card">
+        <p class="card-title">Detection Settings</p>
+
+        <!-- Sensitivity -->
+        <div class="field">
+          <label for="sensitivitySlider">Sensitivity</label>
+          <div class="slider-row">
+            <span style="font-size:.78rem; color: var(--text-secondary)">Conservative</span>
+            <span id="sensitivityVal" class="slider-value">25</span>
+            <span style="font-size:.78rem; color: var(--text-secondary)">Aggressive</span>
+          </div>
+          <input type="range" id="sensitivitySlider"
+                 min="0" max="100" value="25" step="5" />
+          <div id="sensitivityLabel" class="sensitivity-label green">
+            <span class="sensitivity-dot"></span>
+            <span class="sensitivity-text">Conservative</span>
+          </div>
+        </div>
+
+        <hr class="divider" />
+
+        <!-- Toggles -->
+        <div class="toggle-field">
+          <div>
+            <div class="toggle-label">Behavior Analysis Overlay</div>
+            <div class="toggle-hint">Show trajectory lines and zone highlights</div>
+          </div>
+          <label class="toggle">
+            <input type="checkbox" id="toggleOverlay" checked />
+            <div class="toggle-track"></div>
+            <div class="toggle-thumb"></div>
+          </label>
+        </div>
+        <div class="toggle-field">
+          <div>
+            <div class="toggle-label">Individual Prong Scores</div>
+            <div class="toggle-hint">Show VideoMAE and behavior scores separately</div>
+          </div>
+          <label class="toggle">
+            <input type="checkbox" id="toggleScores" />
+            <div class="toggle-track"></div>
+            <div class="toggle-thumb"></div>
+          </label>
+        </div>
+      </div>
+
+      <!-- Model -->
+      <div class="card">
+        <p class="card-title">Model</p>
+        <div class="field">
+          <label for="checkpointInput">VideoMAE Checkpoint</label>
+          <input type="text" id="checkpointInput"
+                 placeholder="./checkpoints/best_model.pt" />
+        </div>
+        <p style="font-size:.75rem; color: var(--text-tertiary); margin-top:.5rem;">
+          Leave empty to use the pretrained model weights.
+        </p>
+      </div>
+
+    </div><!-- /left-col -->
+
+    <!-- ======== Right Column ======== -->
+    <div class="right-col">
+
+      <!-- Progress -->
+      <div id="progressSection" class="progress-card hidden" style="margin-bottom:1.5rem;">
+        <div class="progress-label">
+          <span id="progressMsg">Processing…</span>
+          <span id="progressPct" class="progress-pct">0%</span>
+        </div>
+        <div class="progress-track">
+          <div id="progressFill" class="progress-fill"></div>
+        </div>
+      </div>
+
+      <!-- Results -->
+      <div id="resultsSection" class="results-section">
+
+        <!-- Metrics -->
+        <div id="metricsRow" class="metrics-row"></div>
+
+        <!-- Annotated video -->
+        <div id="videoSection" class="video-card hidden">
+          <div class="video-card-header">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
+                 stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="23 7 16 12 23 17 23 7"></polygon>
+              <rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect>
+            </svg>
+            Annotated Output
+          </div>
+          <video id="annotatedVideo" controls preload="metadata"></video>
+        </div>
+
+        <!-- Event timeline -->
+        <div>
+          <div class="timeline-header">
+            <span class="timeline-title">Event Timeline</span>
+            <span id="timelineCount" class="timeline-count"></span>
+          </div>
+          <div id="eventList" class="event-list"></div>
+        </div>
+
+      </div><!-- /results-section -->
+
+      <!-- Empty state (before any analysis) -->
+      <div id="emptyState"
+           style="display:flex; align-items:center; justify-content:center;
+                  min-height:320px; color: var(--text-tertiary); font-size:.88rem;
+                  flex-direction:column; gap:.6rem; text-align:center;">
+        <svg width="48" height="48" viewBox="0 0 24 24" fill="none"
+             stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+             style="opacity:.35;">
+          <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
+          <line x1="8" y1="21" x2="16" y2="21"></line>
+          <line x1="12" y1="17" x2="12" y2="21"></line>
+        </svg>
+        <span>Upload a video and run analysis<br>to see results here.</span>
+      </div>
+
+    </div><!-- /right-col -->
+
+  </div><!-- /main-grid -->
+
+  <footer>
+    VideoMAE v2 &nbsp;&middot;&nbsp; YOLOv8 &nbsp;&middot;&nbsp; BotSORT &nbsp;&nbsp;&mdash;&nbsp;&nbsp;
+    Innocent until proven guilty.
+  </footer>
+
+  <script src="/static/js/app.js"></script>
+</body>
+</html>

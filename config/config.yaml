@@ -1,0 +1,174 @@
+# ============================================================================
+# Shoplifting Detection System — Central Configuration
+# ============================================================================
+# All hyperparameters, thresholds, zone definitions, and model settings.
+# Philosophy: "Innocent until proven guilty" — every default errs toward NORMAL.
+# ============================================================================
+
+# ---------------------------------------------------------------------------
+# Dataset
+# ---------------------------------------------------------------------------
+dataset:
+  root_dir: "./dataset"
+  classes:
+    - normal
+    - shoplifting
+  train_split: 0.8          # 80/20 stratified split
+  video_extensions:
+    - .mp4
+    - .avi
+    - .mov
+    - .mkv
+
+# ---------------------------------------------------------------------------
+# Video Preprocessing
+# ---------------------------------------------------------------------------
+preprocessing:
+  num_frames: 16             # Frames sampled per clip (VideoMAE default)
+  image_size: 224            # Spatial resolution for VideoMAE
+  mean: [0.485, 0.456, 0.406]   # ImageNet normalization
+  std: [0.229, 0.224, 0.225]
+
+# ---------------------------------------------------------------------------
+# Augmentation (training only)
+# ---------------------------------------------------------------------------
+augmentation:
+  temporal_jitter: 2         # Max frame index shift
+  random_horizontal_flip: 0.5
+  color_jitter:
+    brightness: 0.3
+    contrast: 0.3
+    saturation: 0.3
+    hue: 0.1
+  random_resized_crop:
+    scale: [0.8, 1.0]
+    ratio: [0.9, 1.1]
+
+# ---------------------------------------------------------------------------
+# Prong 1 — VideoMAE (Primary Classifier)
+# ---------------------------------------------------------------------------
+video_model:
+  model_name: "MCG-NJU/videomae-base-finetuned-kinetics"
+  num_classes: 2
+  num_layers_to_unfreeze: 4   # Fine-tune last N transformer layers
+  dropout: 0.3
+  weights_path: "./checkpoints/best_model.pt"
+
+# ---------------------------------------------------------------------------
+# Training
+# ---------------------------------------------------------------------------
+training:
+  epochs: 30
+  batch_size: 4
+  gradient_accumulation_steps: 4
+  learning_rate: 1.0e-5
+  weight_decay: 0.01
+  warmup_ratio: 0.1
+  scheduler: "cosine"
+  early_stopping:
+    patience: 5
+    monitor: "val_precision"   # Optimize for precision (minimize FP)
+    mode: "max"
+  # Asymmetric Focal Loss — penalize false positives heavily
+  loss:
+    type: "focal"
+    gamma: 2.0
+    # Class weights: higher weight on "normal" class penalizes misclassifying
+    # normal as shoplifting (false positive) 3x more than the reverse
+    class_weights:
+      normal: 3.0
+      shoplifting: 1.0
+  checkpoint_dir: "./checkpoints"
+  log_dir: "./logs"
+
+# ---------------------------------------------------------------------------
+# Prong 2 — YOLO + BotSORT Object Tracking
+# ---------------------------------------------------------------------------
+yolo:
+  model: "yolov8n.pt"         # Nano for speed, swap to yolov8s for accuracy
+  confidence_threshold: 0.4
+  iou_threshold: 0.5
+  tracker: "botsort.yaml"
+  input_size: 640              # Detection resolution
+  # Classes of interest (COCO class IDs)
+  target_classes:
+    person: 0
+    handbag: 26
+    backpack: 24
+    suitcase: 28
+    bottle: 39
+    cell_phone: 67
+
+# ---------------------------------------------------------------------------
+# Prong 2 — Behavioral Analysis
+# ---------------------------------------------------------------------------
+behavior:
+  # Concealment detection
+  concealment:
+    iou_threshold: 0.3        # Person-item overlap threshold
+    disappear_frames: 10      # Item must vanish for N frames to count
+    score_weight: 0.35
+  # Trajectory analysis
+  trajectory:
+    checkout_zone: null        # Define as [x1, y1, x2, y2] or null for auto
+    exit_zone: null            # Define as [x1, y1, x2, y2] or null for auto
+    score_weight: 0.30
+  # Dwell pattern
+  dwell:
+    min_interaction_time: 1.0  # seconds — minimum time for item interaction
+    rapid_exit_threshold: 3.0  # seconds — grab-and-go threshold
+    score_weight: 0.20
+  # Orientation shifts
+  orientation:
+    window_seconds: 3.0        # Time window around item pickup
+    shift_threshold: 5         # Number of orientation changes to flag
+    score_weight: 0.15
+
+# ---------------------------------------------------------------------------
+# Fusion — Combining Both Prongs
+# ---------------------------------------------------------------------------
+fusion:
+  video_weight: 0.7
+  behavior_weight: 0.3
+  thresholds:
+    high: 0.65
+    medium: 0.40
+  video_minimum_for_shoplifting: 0.40
+  behavior_minimum_for_shoplifting: 0.3
+
+# ---------------------------------------------------------------------------
+# Sensitivity Slider Mapping (0-100 UI slider)
+# ---------------------------------------------------------------------------
+sensitivity:
+  # Slider value → threshold multiplier
+  # Lower slider = more conservative = higher thresholds = fewer flags
+  ranges:
+    very_conservative: [0, 20]       # high_threshold=0.90, med=0.70
+    conservative: [20, 40]           # high_threshold=0.80, med=0.60
+    balanced: [40, 60]               # high_threshold=0.75, med=0.50
+    aggressive: [60, 80]             # high_threshold=0.60, med=0.40
+    very_aggressive: [80, 100]       # high_threshold=0.45, med=0.30
+  default: 25                        # Default: conservative
+
+# ---------------------------------------------------------------------------
+# Inference
+# ---------------------------------------------------------------------------
+inference:
+  clip_interval_seconds: 1.5  # Run VideoMAE every N seconds
+  max_tracked_persons: 20
+  visualization:
+    bbox_colors:
+      normal: [0, 255, 0]       # Green
+      suspicious: [0, 255, 255]  # Yellow
+      shoplifting: [0, 0, 255]   # Red
+    font_scale: 0.6
+    line_thickness: 2
+
+# ---------------------------------------------------------------------------
+# Hardware (overridden at runtime by hardware.py auto-detection)
+# ---------------------------------------------------------------------------
+hardware:
+  preferred_device: "auto"     # auto, cuda, mps, cpu
+  precision: "fp32"            # fp32, fp16
+  openvino_enabled: false
+  num_workers: 4
